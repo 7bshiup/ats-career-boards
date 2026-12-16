@@ -3,7 +3,7 @@
 directory (project-b/apify-jobs-actor/jobs_actor/directory.json).
 
     python3 build.py             # write boards.csv, boards.json, README.md, hf/README.md, LICENSE
-    python3 build.py --check     # rebuild in memory, verify, and fail if any file on disk differs
+    python3 build.py --check     # compare with the Actor directory, or check the public snapshot against boards.json
     python3 build.py --source PATH/directory.json
 
 Standard library only. When the actor's jobs_actor package sits next to this
@@ -86,7 +86,14 @@ def urls(system: str, slug: str) -> tuple[str, str, str]:
     return BOARD_URLS[system].format(slug=quoted), ENDPOINTS[system].format(slug=quoted), "GET"
 
 
-def load(source: str) -> tuple[str, list[dict]]:
+def load(source: str | None) -> tuple[str, list[dict]]:
+    if source is None:
+        # Standalone --check can verify the published files against one another.
+        with open(os.path.join(HERE, "boards.json"), encoding="utf-8") as fh:
+            rows = json.load(fh)
+        return min(r["live_checked_at"] for r in rows), [
+            dict(system=r["ats"], board=r["slug"], company=r["company"],
+                 jobs=r["open_jobs_at_check"], verified=r["live_checked_at"]) for r in rows]
     with open(source, encoding="utf-8") as fh:
         data = json.load(fh)
     return data["verified"], data["boards"]
@@ -155,7 +162,7 @@ def table(st: dict) -> str:
     return "\n".join(lines)
 
 
-def body(st: dict) -> str:
+def body(st: dict, quick_start: str = "") -> str:
     first = st["dates"][min(st["dates"])]
     day = {label: d for d, labels in st["dates"].items() for label in labels}
     return f"""# Company career boards by ATS (open data, CC BY 4.0)
@@ -164,7 +171,7 @@ def body(st: dict) -> str:
 need to call each system's public job-board endpoint. Every board answered with at
 least one open job when we checked it {checked_on(st)}.
 
-{table(st)}
+{quick_start}{table(st)}
 
 ## Files
 
@@ -237,7 +244,14 @@ DRAFT = ""  # released 24 Nov 2026 on the owner's instruction
 
 
 def render_readme(st: dict) -> str:
-    return DRAFT + body(st)
+    quick_start = """[Download the CSV](boards.csv) · [Browse the JSON](boards.json) · [Set up Slack alerts or a weekly hiring sheet](https://github.com/7bshiup/career-jobs-automation-templates)
+
+For a live check, open a row's `board_url`. For example, [Westwing](https://westwing.jobs.personio.de/) publishes a [Personio XML feed](https://westwing.jobs.personio.de/xml?language=en). The counts below are a snapshot.
+
+To combine several systems without writing a parser, try the [five-job example](https://github.com/7bshiup/career-jobs-automation-templates#try-one-personio-board) with the [paid Apify Actor](https://apify.com/improved_gravity_qb7/greenhouse-lever-ashby-personio-jobs-scraper) from the same publisher.
+
+"""
+    return DRAFT + body(st, quick_start)
 
 
 def render_card(st: dict) -> str:
@@ -278,7 +292,7 @@ build.py is provided under the same terms.
 """
 
 
-def build(source: str) -> tuple[dict[str, str], list[dict], list[dict], str]:
+def build(source: str | None) -> tuple[dict[str, str], list[dict], list[dict], str]:
     checked, boards = load(source)
     rows = to_rows(boards)
     st = stats(rows)
@@ -376,10 +390,16 @@ def verify(files: dict[str, str], rows: list[dict], boards: list[dict]) -> list[
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--source", default=DEFAULT_SOURCE, help="directory.json to build from")
+    ap.add_argument("--source", help="directory.json to build from")
     ap.add_argument("--check", action="store_true", help="verify; do not write")
     args = ap.parse_args()
-    files, rows, boards, _ = build(args.source)
+    source = args.source or DEFAULT_SOURCE
+    if not os.path.isfile(source):
+        if args.source or not args.check:
+            ap.error("provide --source PATH/directory.json to regenerate, or use --check to verify the snapshot")
+        print("Checking the published snapshot against boards.json.")
+        source = None
+    files, rows, boards, _ = build(source)
     errs = verify(files, rows, boards)
     if args.check:
         for name, text in files.items():

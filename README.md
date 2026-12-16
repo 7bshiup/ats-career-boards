@@ -4,6 +4,12 @@
 need to call each system's public job-board endpoint. Every board answered with at
 least one open job when we checked it on 2026-11-23 (Greenhouse, Lever, Ashby, Workable, Personio, Recruitee) and 2026-11-24 (SmartRecruiters, Workday).
 
+[Download the CSV](boards.csv) · [Browse the JSON](boards.json) · [Set up Slack alerts or a weekly hiring sheet](https://github.com/7bshiup/career-jobs-automation-templates)
+
+For a live check, open a row's `board_url`. For example, [Westwing](https://westwing.jobs.personio.de/) publishes a [Personio XML feed](https://westwing.jobs.personio.de/xml?language=en). The counts below are a snapshot.
+
+To combine several systems without writing a parser, try the [five-job example](https://github.com/7bshiup/career-jobs-automation-templates#try-one-personio-board) with the [paid Apify Actor](https://apify.com/improved_gravity_qb7/greenhouse-lever-ashby-personio-jobs-scraper) from the same publisher.
+
 | ATS | Boards | Open jobs at check | Endpoint pattern |
 |---|---:|---:|---|
 | Greenhouse | 168 | 25,634 | `boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true&pay_transparency=true` |
